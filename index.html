@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>S&amp;P 500 &amp; Nasdaq-100 News Desk</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #131c31;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --border: #26334d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 16px; line-height: 1.55; }
+    .container { max-width: 780px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+    header h1 { font-size: 1.35rem; margin-bottom: 4px; }
+    header p { color: var(--muted); font-size: 0.84rem; margin-top: 2px; }
+    .lang-toggle { display: flex; gap: 6px; }
+    .lang-btn {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 8px; font-size: 0.85rem; cursor: pointer; font-weight: 600;
+    }
+    .lang-btn.active { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    input, select, .action-btn {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 8px; font-size: 0.9rem;
+    }
+    input { flex: 1; min-width: 180px; }
+    .action-btn { cursor: pointer; background: var(--accent); color: #0b1120; font-weight: 600; border: none; }
+    .news-list { display: grid; gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      cursor: pointer; transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.78rem; color: var(--muted); margin-bottom: 8px; }
+    .tag { padding: 2px 9px; border-radius: 999px; font-weight: 700; font-size: 0.75rem; background: rgba(56, 189, 248, 0.16); color: var(--accent); }
+    .tag.sp500 { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+    .tag.nasdaq100 { background: rgba(168, 85, 247, 0.18); color: #c084fc; }
+    .card h2 { font-size: 1.05rem; margin-bottom: 6px; }
+    .card p { font-size: 0.9rem; color: #cbd5e1; margin-bottom: 8px; }
+    .read-hint { color: var(--accent); font-size: 0.82rem; font-weight: 600; }
+    .empty { text-align: center; color: var(--muted); padding: 28px 12px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.82);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 700px; width: 100%; max-height: 88vh; overflow-y: auto; padding: 20px;
+    }
+    .modal-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .close-btn {
+      background: #26334d; color: var(--text); border: none; border-radius: 8px;
+      padding: 6px 12px; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+    }
+    .modal h2 { font-size: 1.2rem; margin-bottom: 8px; }
+    .modal-meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 14px; }
+    .modal-body { font-size: 0.96rem; color: #e2e8f0; white-space: pre-line; margin-bottom: 16px; }
+    .source-link { display: inline-block; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
+    .source-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1 id="pageTitle">S&amp;P 500 &amp; Nasdaq-100 News Desk</h1>
+        <p id="clockText"></p>
+        <p id="statusText">Loading index updates...</p>
+      </div>
+      <div class="lang-toggle" aria-label="Language toggle">
+        <button id="btnEn" class="lang-btn active" type="button">EN</button>
+        <button id="btnNe" class="lang-btn" type="button">नेपाली</button>
+      </div>
+    </header>
+
+    <div class="controls">
+      <input type="text" id="searchInput" placeholder="Search S&P 500, Nasdaq-100, tickers, Fed, earnings..." />
+      <select id="indexSelect">
+        <option value="All">All (S&amp;P 500 &amp; Nasdaq-100)</option>
+        <option value="S&amp;P 500">S&amp;P 500 Only</option>
+        <option value="Nasdaq-100">Nasdaq-100 Only</option>
+      </select>
+      <button id="refreshBtn" class="action-btn" type="button">Reload</button>
+    </div>
+
+    <div id="newsList" class="news-list"></div>
+  </div>
+
+  <div id="articleModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-top">
+        <span id="modalIndexTag" class="tag">S&amp;P 500</span>
+        <button id="closeModalBtn" class="close-btn" type="button">Close (Esc)</button>
+      </div>
+      <h2 id="modalTitle"></h2>
+      <div id="modalMeta" class="modal-meta"></div>
+      <div id="modalBody" class="modal-body"></div>
+      <a id="modalSourceLink" class="source-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">Read original source →</a>
+    </div>
+  </div>
+
+  <script>
+    const FALLBACK_NEWS = [
+      {
+        id: "sp500-key-levels",
+        indexTag: "S&P 500",
+        title: "S&P 500 Key Levels, Liquidity & Session Volatility",
+        title_ne: "एस एन्ड पी ५०० का मुख्य स्तर, तरलता र सेसन उतारचढाव",
+        source: "Market Feed",
+        publishedAt: "2026-12-06 07:13 UTC",
+        publishedAtNpt: "2026-12-06 12:58 NPT",
+        summary: "Focus on session highs/lows, prior value areas, and macro catalysts driving S&P 500 index price action.",
+        summary_ne: "एस एन्ड पी ५०० को मूल्य चालमा सेसन हाई/लो, अघिल्लो भ्यालु एरिया र म्याक्रो अपडेटमा ध्यान केन्द्रित।",
+        fullText: "S&P 500 traders monitor session highs and lows, prior day value areas, and major liquidity zones.\n\nImportant focus points:\n- Track opening range and volume profile shelves before entering trades.\n- Watch economic releases and Fed rate expectations that shift index momentum.\n- Respect invalidation levels and predefined risk limits.",
+        fullText_ne: "एस एन्ड पी ५०० का ट्रेडर्सहरूले सेसन हाई र लो, अघिल्लो दिनको भ्यालु एरिया र मुख्य लिक्विडिटी जोन नियाल्छन्।\n\nमुख्य बुँदाहरू:\n- ट्रेड लिनुअघि ओपनिङ रेन्ज र भोल्युम प्रोफाइलका स्तर हेर्नुहोस्।\n- इन्डेक्सको गति बदल्ने आर्थिक तथ्यांक र ब्याजदर अपेक्षामा ध्यान दिनुहोस्।\n- अमान्य हुने स्तर (invalidation) र जोखिम सीमा कडाइका साथ पालना गर्नुहोस्।",
+        url: ""
+      },
+      {
+        id: "nasdaq100-tech-momentum",
+        indexTag: "Nasdaq-100",
+        title: "Nasdaq-100 Mega-Cap Tech, AI & Yields Watch",
+        title_ne: "नास्ड्याक-१०० मा टेक, एआई र ब्याजदरको प्रभाव",
+        source: "Market Feed",
+        publishedAt: "2026-12-06 07:13 UTC",
+        publishedAtNpt: "2026-12-06 12:58 NPT",
+        summary: "Nasdaq-100 moves closely with mega-cap tech earnings, semiconductor demand, and Treasury yield shifts.",
+        summary_ne: "नास्ड्याक-१०० मुख्य टेक कम्पनीको नतिजा, सेमिकन्डक्टर माग र बन्ड उपजको चालअनुसार चलायमान रहन्छ।",
+        fullText: "Nasdaq-100 price action is heavily influenced by mega-cap growth stocks, semiconductor/AI headlines, and rate expectations.\n\nImportant focus points:\n- Higher yields often pressure high-multiple tech names intraday.\n- Watch gap fills, pre-market momentum, and key intraday VWAP/volume levels.\n- Avoid over-leveraging during high-volatility news windows.",
+        fullText_ne: "नास्ड्याक-१०० को चाल ठूला टेक कम्पनी, सेमिकन्डक्टर/एआई समाचार र ब्याजदर अपेक्षाबाट धेरै प्रभावित हुन्छ।\n\nमुख्य बुँदाहरू:\n- बन्ड उपज बढ्दा टेक सेयरमा दिनभरिको दबाब पर्न सक्छ।\n- ग्याप फिल, प्रि-मार्केट गति र मुख्य भोल्युम स्तर नियाल्नुहोस्।\n- ठूला समाचार आउने समयमा अत्यधिक लिभरेज नलिनुहोस्।",
+        url: ""
+      }
+    ];
+
+    let allArticles = [];
+    let lastFeedGeneratedAt = "";
+    let currentLang = "en";
+    let activeArticle = null;
+    const translatedCache = new Map();
+
+    const pageTitleEl = document.getElementById("pageTitle");
+    const clockTextEl = document.getElementById("clockText");
+    const statusTextEl = document.getElementById("statusText");
+    const btnEnEl = document.getElementById("btnEn");
+    const btnNeEl = document.getElementById("btnNe");
+    const searchInputEl = document.getElementById("searchInput");
+    const indexSelectEl = document.getElementById("indexSelect");
+    const refreshBtnEl = document.getElementById("refreshBtn");
+    const newsListEl = document.getElementById("newsList");
+
+    const modalBackdropEl = document.getElementById("articleModal");
+    const closeModalBtnEl = document.getElementById("closeModalBtn");
+    const modalIndexTagEl = document.getElementById("modalIndexTag");
+    const modalTitleEl = document.getElementById("modalTitle");
+    const modalMetaEl = document.getElementById("modalMeta");
+    const modalBodyEl = document.getElementById("modalBody");
+    const modalSourceLinkEl = document.getElementById("modalSourceLink");
+
+    function formatNptFromDate(d) {
+      const nptMs = d.getTime() + (5 * 60 + 45) * 60 * 1000;
+      const npt = new Date(nptMs);
+      const y = npt.getUTCFullYear();
+      const m = String(npt.getUTCMonth() + 1).padStart(2, "0");
+      const day = String(npt.getUTCDate()).padStart(2, "0");
+      const hh = String(npt.getUTCHours()).padStart(2, "0");
+      const mm = String(npt.getUTCMinutes()).padStart(2, "0");
+      return `${y}-${m}-${day} ${hh}:${mm} NPT`;
+    }
+
+    function formatUtcFromDate(d) {
+      const y = d.getUTCFullYear();
+      const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+      const day = String(d.getUTCDate()).padStart(2, "0");
+      const hh = String(d.getUTCHours()).padStart(2, "0");
+      const mm = String(d.getUTCMinutes()).padStart(2, "0");
+      const ss = String(d.getUTCSeconds()).padStart(2, "0");
+      return `${y}-${m}-${day} ${hh}:${mm}:${ss} UTC`;
+    }
+
+    function updateLiveClock() {
+      const now = new Date();
+      const nptStr = formatNptFromDate(now);
+      const utcStr = formatUtcFromDate(now);
+      clockTextEl.textContent = currentLang === "ne"
+        ? `हालको समय: ${nptStr} (${utcStr})`
+        : `Current Time: ${nptStr} (${utcStr})`;
+    }
+
+    function formatArticleTime(item) {
+      if (item.publishedAtNpt && item.publishedAt) {
+        return `${item.publishedAtNpt} • ${item.publishedAt}`;
+      }
+      if (item.publishedAt) {
+        const parsed = new Date(item.publishedAt.replace(" UTC", "Z"));
+        if (!Number.isNaN(parsed.getTime())) {
+          return `${formatNptFromDate(parsed)} • ${item.publishedAt}`;
+        }
+        return item.publishedAt;
+      }
+      return "";
+    }
+
+    function getTagClass(tag) {
+      if (tag === "S&P 500") return "tag sp500";
+      if (tag === "Nasdaq-100") return "tag nasdaq100";
+      return "tag";
+    }
+
+    function getLocalizedField(item, field) {
+      if (currentLang === "ne") {
+        if (item[`${field}_ne`]) return item[`${field}_ne`];
+        const key = `${item.id || item.title}::${field}`;
+        if (translatedCache.has(key)) return translatedCache.get(key);
+      }
+      return item[field] || "";
+    }
+
+    async function translateTextToNepali(text) {
+      if (!text || !text.trim()) return text;
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ne&dt=t&q=${encodeURIComponent(text)}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Translation failed");
+      const data = await res.json();
+      if (!Array.isArray(data) || !Array.isArray(data[0])) throw new Error("Unexpected response");
+      return data[0].map(part => part[0]).join("");
+    }
+
+    async function ensureNepaliForArticle(item) {
+      if (currentLang !== "ne") return;
+      for (const field of ["title", "summary", "fullText"]) {
+        const raw = item[field] || item.summary || item.title || "";
+        const cacheKey = `${item.id || item.title}::${field}`;
+        if (!item[`${field}_ne`] && raw && !translatedCache.has(cacheKey)) {
+          try {
+            const translated = await translateTextToNepali(raw.slice(0, 1400));
+            translatedCache.set(cacheKey, translated);
+          } catch (_) {}
+        }
+      }
+    }
+
+    function updateStatusLabel() {
+      const feedNote = lastFeedGeneratedAt ? ` • Feed: ${lastFeedGeneratedAt}` : "";
+      if (currentLang === "ne") {
+        statusTextEl.textContent = `नेपाली मोड • ${allArticles.length} मुख्य समाचार${feedNote}`;
+      } else {
+        statusTextEl.textContent = `${allArticles.length} index stories ready${feedNote}`;
+      }
+    }
+
+    async function setLanguage(lang) {
+      currentLang = lang;
+      btnEnEl.classList.toggle("active", lang === "en");
+      btnNeEl.classList.toggle("active", lang === "ne");
+      updateLiveClock();
+
+      if (lang === "ne") {
+        pageTitleEl.textContent = "एस एन्ड पी ५०० र नास्ड्याक-१०० समाचार डेस्क";
+        searchInputEl.placeholder = "S&P 500, Nasdaq-100, Fed, वा कीवर्ड खोज्नुहोस्...";
+        refreshBtnEl.textContent = "रिफ्रेश";
+        closeModalBtnEl.textContent = "बन्द गर्नुहोस् (Esc)";
+        statusTextEl.textContent = "नेपालीमा रूपान्तरण हुँदै छ...";
+        for (const item of allArticles) {
+          await ensureNepaliForArticle(item);
+        }
+      } else {
+        pageTitleEl.textContent = "S&P 500 & Nasdaq-100 News Desk";
+        searchInputEl.placeholder = "Search S&P 500, Nasdaq-100, tickers, Fed, earnings...";
+        refreshBtnEl.textContent = "Reload";
+        closeModalBtnEl.textContent = "Close (Esc)";
+      }
+
+      updateStatusLabel();
+      renderArticles();
+      if (activeArticle) {
+        await openArticleModal(activeArticle);
+      }
+    }
+
+    function renderArticles() {
+      const q = searchInputEl.value.trim().toLowerCase();
+      const idxFilter = indexSelectEl.value;
+
+      const filtered = allArticles.filter(item => {
+        const matchesIdx = idxFilter === "All" || item.indexTag === idxFilter;
+        const title = getLocalizedField(item, "title").toLowerCase();
+        const summary = getLocalizedField(item, "summary").toLowerCase();
+        const matchesText = !q || title.includes(q) || summary.includes(q) || (item.indexTag || "").toLowerCase().includes(q);
+        return matchesIdx && matchesText;
+      });
+
+      if (!filtered.length) {
+        newsListEl.innerHTML = `<div class="empty">${currentLang === "ne" ? "कुनै समाचार भेटिएन।" : "No matching S&P 500 / Nasdaq-100 news found."}</div>`;
+        return;
+      }
+
+      newsListEl.innerHTML = filtered.map((item, i) => {
+        const title = getLocalizedField(item, "title");
+        const summary = getLocalizedField(item, "summary");
+        const timeText = formatArticleTime(item);
+        const hint = currentLang === "ne" ? "पूरा समाचार पढ्न क्लिक गर्नुहोस् →" : "Click to read full article →";
+        return `
+          <article class="card" data-idx="${i}" tabindex="0" role="button">
+            <div class="meta">
+              <span class="${getTagClass(item.indexTag)}">${escapeHtml(item.indexTag || "Index")}</span>
+              <span>${escapeHtml(item.source || "Feed")} • ${escapeHtml(timeText)}</span>
+            </div>
+            <h2>${escapeHtml(title || "Untitled")}</h2>
+            <p>${escapeHtml(summary || "")}</p>
+            <span class="read-hint">${escapeHtml(hint)}</span>
+          </article>
+        `;
+      }).join("");
+
+      newsListEl.querySelectorAll(".card").forEach(cardEl => {
+        const item = filtered[Number(cardEl.dataset.idx)];
+        cardEl.addEventListener("click", () => openArticleModal(item));
+        cardEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openArticleModal(item);
+          }
+        });
+      });
+    }
+
+    async function openArticleModal(item) {
+      activeArticle = item;
+      if (currentLang === "ne") {
+        await ensureNepaliForArticle(item);
+      }
+
+      const title = getLocalizedField(item, "title");
+      const body = getLocalizedField(item, "fullText") || getLocalizedField(item, "summary");
+      const timeText = formatArticleTime(item);
+
+      modalIndexTagEl.className = getTagClass(item.indexTag);
+      modalIndexTagEl.textContent = item.indexTag || "Index";
+      modalTitleEl.textContent = title || "Untitled";
+      modalMetaEl.textContent = `${item.source || "Feed"} • ${timeText}`;
+      modalBodyEl.textContent = body || "";
+
+      const safeUrl = sanitizeUrl(item.url);
+      if (safeUrl) {
+        modalSourceLinkEl.href = safeUrl;
+        modalSourceLinkEl.style.display = "inline-block";
+        modalSourceLinkEl.textContent = currentLang === "ne" ? "मूल स्रोत हेर्नुहोस् →" : "Read original source →";
+      } else {
+        modalSourceLinkEl.style.display = "none";
+      }
+
+      modalBackdropEl.classList.add("open");
+    }
+
+    function closeArticleModal() {
+      activeArticle = null;
+      modalBackdropEl.classList.remove("open");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function sanitizeUrl(url) {
+      if (!url) return "";
+      const trimmed = String(url).trim();
+      return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+    }
+
+    async function loadNews() {
+      statusTextEl.textContent = currentLang === "ne" ? "ताजा समाचार लोड हुँदै छ..." : "Checking for latest index feed...";
+      try {
+        const res = await fetch(`./news.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error("news.json not found");
+        const data = await res.json();
+        const items = Array.isArray(data) ? data : (Array.isArray(data.articles) ? data.articles : []);
+        lastFeedGeneratedAt = (!Array.isArray(data) && data.generatedAt) ? data.generatedAt : "";
+        const filteredOnlyIndices = items.filter(it => it.indexTag === "S&P 500" || it.indexTag === "Nasdaq-100");
+        if (!filteredOnlyIndices.length) throw new Error("No index articles");
+        allArticles = filteredOnlyIndices.map((it, idx) => ({ ...it, id: it.id || `idx-${idx}` }));
+      } catch (_) {
+        allArticles = FALLBACK_NEWS;
+        lastFeedGeneratedAt = "2026-12-06 12:58 NPT";
+      }
+
+      if (currentLang === "ne") {
+        for (const item of allArticles) {
+          await ensureNepaliForArticle(item);
+        }
+      }
+      updateStatusLabel();
+      renderArticles();
+    }
+
+    btnEnEl.addEventListener("click", () => setLanguage("en"));
+    btnNeEl.addEventListener("click", () => setLanguage("ne"));
+    searchInputEl.addEventListener("input", renderArticles);
+    indexSelectEl.addEventListener("change", renderArticles);
+    refreshBtnEl.addEventListener("click", loadNews);
+
+    closeModalBtnEl.addEventListener("click", closeArticleModal);
+    modalBackdropEl.addEventListener("click", (e) => {
+      if (e.target === modalBackdropEl) closeArticleModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modalBackdropEl.classList.contains("open")) {
+        closeArticleModal();
+      }
+    });
+
+    updateLiveClock();
+    setInterval(updateLiveClock, 30000);
+    loadNews();
+  </script>
+</body>
+</html>
